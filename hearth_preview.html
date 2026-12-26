@@ -1,0 +1,913 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hearth — Proactive Household AI Hub</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    /* Subtle luminous surface contrast adapting cleanly to host theme variables */
+    .hearth-banner {
+      background:
+        radial-gradient(ellipse 80% 90% at 95% 0%, rgba(26, 115, 232, 0.12), transparent 65%),
+        radial-gradient(ellipse 60% 80% at 0% 100%, rgba(13, 148, 136, 0.09), transparent 65%),
+        var(--card);
+    }
+    .hearth-switch {
+      width: 42px;
+      height: 24px;
+      border-radius: 999px;
+      position: relative;
+      transition: background 180ms ease;
+      flex-shrink: 0;
+    }
+    .hearth-switch-thumb {
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--card);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.22);
+      transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    .hearth-switch.on .hearth-switch-thumb {
+      transform: translateX(18px);
+    }
+    .spark-mark {
+      background: linear-gradient(135deg, rgba(26, 115, 232, 0.14), rgba(13, 148, 136, 0.12));
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    .spin { animation: spin 0.9s linear infinite; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0 min-h-screen">
+  <div id="app" class="max-w-6xl mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-5"></div>
+
+  <script>
+    const CATEGORY_META = {
+      bills: { label: "Bills & Utilities", short: "Bills", desc: "Energy, water, internet, mortgage, and autopay statements" },
+      maintenance: { label: "Maintenance & Contractors", short: "Maintenance", desc: "Plumbers, HVAC, estimates, repairs, and home upkeep" },
+      deliveries: { label: "Deliveries & Orders", short: "Deliveries", desc: "Packages, freight windows, tracking, and signature alerts" },
+      insurance: { label: "Insurance & Home Docs", short: "Insurance", desc: "Homeowners policies, renewals, HOA notices, and taxes" },
+      events: { label: "Events & Plans", short: "Events", desc: "Dinners, invites, reservations, and family plans" }
+    };
+
+    const PUSH_SAMPLES = [
+      {
+        accountRole: "partner_a",
+        senderName: "Metro Fiber Internet",
+        senderEmail: "billing@metrofiber.net",
+        subject: "Autopay Scheduled: Fiber Gigabit Plan — $79.99 (Jan 3)",
+        category: "bills",
+        confidence: 96,
+        aiSummary: "Monthly fiber internet statement for $79.99 with autopay active for Jan 3. No manual payment required unless card changed.",
+        metadata: { amount: "$79.99", dueDate: "2027-01-03", autopay: true },
+        proposedTasks: [
+          { id: "pt_push_1", title: "Verify Metro Fiber autopay ($79.99)", dueDate: "2027-01-03", assignee: "partner_a", priority: "low", category: "bills", selected: true }
+        ],
+        proposedEvents: []
+      },
+      {
+        accountRole: "partner_b",
+        senderName: "GreenLeaf Landscaping",
+        senderEmail: "crew@greenleaflandscaping.com",
+        subject: "Confirmed: Winter Yard Cleanup & Drain Clear — Jan 6 at 8:30 AM",
+        category: "maintenance",
+        confidence: 95,
+        aiSummary: "Winter yard cleanup and storm drain clearing booked for Wed Jan 6 at 8:30 AM ($195 estimate). Unlock side gate Tuesday night.",
+        metadata: { amount: "$195.00", eventDate: "2027-01-06", eventTime: "08:30" },
+        proposedTasks: [
+          { id: "pt_push_2", title: "Unlock side yard gate for GreenLeaf crew", dueDate: "2027-01-05", assignee: "partner_b", priority: "medium", category: "maintenance", selected: true }
+        ],
+        proposedEvents: [
+          { id: "pe_push_2", title: "GreenLeaf — Winter Yard & Drain Clear", date: "2027-01-06", time: "08:30", location: "Home (Yard)", attendees: "partner_b", category: "maintenance", selected: true }
+        ]
+      },
+      {
+        accountRole: "partner_a",
+        senderName: "UPS My Choice",
+        senderEmail: "pkginfo@ups.com",
+        subject: "Delivery Alert: Espresso Machine (Signature Required)",
+        category: "deliveries",
+        confidence: 97,
+        aiSummary: "UPS delivery from Williams Sonoma (1Z999W8803129451) arrives Sat Jan 2, 2:00–5:00 PM. Adult signature required.",
+        metadata: { trackingNumber: "1Z999W8803129451", carrier: "UPS", eventDate: "2027-01-02", eventTime: "14:00" },
+        proposedTasks: [
+          { id: "pt_push_3", title: "Be home Sat Jan 2 to sign for UPS espresso machine", dueDate: "2027-01-02", assignee: "either", priority: "high", category: "deliveries", selected: true }
+        ],
+        proposedEvents: []
+      }
+    ];
+
+    const state = {
+      tab: "overview",
+      syncing: false,
+      triageFilter: "pending",
+      triageInbox: "all",
+      taskAssignee: "all",
+      taskSearch: "",
+      showDone: false,
+      activeHouseCat: "bills",
+      calYear: 2026,
+      calMonth: 11,
+      selectedDate: "2026-12-28",
+      showPasteModal: false,
+      showAddEvent: false,
+      toast: null,
+      pushIdx: 0,
+      dismissedNudges: {},
+      household: {
+        name: "The Rivera Home",
+        partnerAName: "Maya",
+        partnerAEmail: "maya.rivera@gmail.com",
+        partnerBName: "David",
+        partnerBEmail: "david.rivera@gmail.com"
+      },
+      automation: {
+        backgroundSync: true,
+        gmailPush: true,
+        autoApprove: false,
+        proactiveNudges: true,
+        browserAlerts: false,
+        intervalMinutes: 15,
+        pubsubTopic: "projects/hearth-home/topics/gmail-push",
+        lastRun: "8 mins ago",
+        nextRun: "in 7 mins",
+        watchExpires: "Jan 1, 2027"
+      },
+      runs: [
+        { trigger: "Scheduled Cron", status: "OK", ms: "840ms", at: "Dec 25, 9:04 PM", summary: "Checked both Gmail inboxes, flagged 1 paused autopay bill, and refreshed 4 proactive nudges." },
+        { trigger: "Gmail Push", status: "OK", ms: "410ms", at: "Dec 25, 8:31 PM", summary: "Real-time webhook arrived for Oakridge Plumbing quote #4419 — extracted 2 tasks & 1 calendar slot." }
+      ],
+      reminders: {
+        cadence: "daily",
+        sendHour: 8,
+        includeTriage: true,
+        includeTasks: true,
+        includeEvents: true
+      },
+      digestLogs: [
+        { sentAt: "Dec 25, 8:00 AM", subject: "Hearth Morning Brief — 3 emails to review, 5 open tasks", mode: "Preview" }
+      ],
+      emails: [
+        {
+          id: "em_pge",
+          accountRole: "partner_a",
+          senderName: "Pacific Gas & Electric",
+          senderEmail: "billing@pge.com",
+          subject: "December Energy Statement Ready — $184.50 due Dec 30",
+          receivedAt: "Dec 25, 6:20 PM",
+          category: "bills",
+          confidence: 97,
+          aiSummary: "PG&E December bill is $184.50 due Dec 30. Autopay is paused following card renewal, so manual payment and card update are required.",
+          metadata: { amount: "$184.50", dueDate: "2026-12-30", autopay: false },
+          proposedTasks: [
+            { id: "pt1", title: "Pay PG&E December bill ($184.50) & re-enable autopay", dueDate: "2026-12-29", assignee: "partner_a", priority: "high", category: "bills", selected: true }
+          ],
+          proposedEvents: [],
+          status: "pending"
+        },
+        {
+          id: "em_plumber",
+          accountRole: "partner_b",
+          senderName: "Oakridge Plumbing & Drain",
+          senderEmail: "estimates@oakridgeplumbing.com",
+          subject: "Estimate #4419: Kitchen Valve & Disposal Replacement ($385)",
+          receivedAt: "Dec 25, 1:10 PM",
+          category: "maintenance",
+          confidence: 95,
+          aiSummary: "Flat-rate quote of $385.00 for kitchen dual shutoff valve & disposal install. Opening available Tue Dec 29 (9:00–11:30 AM).",
+          metadata: { amount: "$385.00", eventDate: "2026-12-29", eventTime: "09:00", confirmationCode: "EST-4419" },
+          proposedTasks: [
+            { id: "pt2", title: "Reply to Oakridge Plumbing to confirm $385 estimate", dueDate: "2026-12-27", assignee: "partner_b", priority: "high", category: "maintenance", selected: true },
+            { id: "pt3", title: "Clear under-sink cabinet before plumber arrives", dueDate: "2026-12-28", assignee: "either", priority: "low", category: "maintenance", selected: true }
+          ],
+          proposedEvents: [
+            { id: "pe1", title: "Oakridge Plumbing — Kitchen Valve & Disposal", date: "2026-12-29", time: "09:00", location: "Home (Kitchen)", attendees: "partner_b", category: "maintenance", selected: true }
+          ],
+          status: "pending"
+        },
+        {
+          id: "em_chubb",
+          accountRole: "partner_a",
+          senderName: "Chubb Homeowners Insurance",
+          senderEmail: "renewals@chubb.com",
+          subject: "Action Needed: Policy #HO-49281 Renewal & Roof Photo",
+          receivedAt: "Dec 25, 6:05 AM",
+          category: "insurance",
+          confidence: 96,
+          aiSummary: "Homeowners policy #HO-49281 renews Jan 5 ($1,920/yr). Upload roof maintenance receipt by Jan 2 to keep 8% ($154) safe-roof discount.",
+          metadata: { amount: "$1,920/yr", dueDate: "2027-01-02", policyNumber: "HO-49281" },
+          proposedTasks: [
+            { id: "pt4", title: "Upload roof receipt to Chubb portal for 8% renewal discount", dueDate: "2027-01-01", assignee: "either", priority: "high", category: "insurance", selected: true }
+          ],
+          proposedEvents: [],
+          status: "pending"
+        },
+        {
+          id: "em_nye",
+          accountRole: "partner_a",
+          senderName: "Hannah & Marcus Chen",
+          senderEmail: "hannah.chen@gmail.com",
+          subject: "You're Invited: NYE Fireside Toast & Appetizers",
+          receivedAt: "Dec 24, 6:30 PM",
+          category: "events",
+          confidence: 94,
+          aiSummary: "NYE gathering at 1120 Laurel Terrace on Thu Dec 31, 7:00 PM–12:30 AM. Bring sparkling cider or an appetizer.",
+          metadata: { eventDate: "2026-12-31", eventTime: "19:00", location: "1120 Laurel Terrace" },
+          proposedTasks: [],
+          proposedEvents: [],
+          status: "approved"
+        },
+        {
+          id: "em_crate",
+          accountRole: "partner_b",
+          senderName: "Crate & Barrel Freight",
+          senderEmail: "delivery@crateandbarrel.com",
+          subject: "Scheduled White-Glove Delivery: Dining Room Credenza",
+          receivedAt: "Dec 23, 3:12 PM",
+          category: "deliveries",
+          confidence: 96,
+          aiSummary: "Dining room credenza arrives Mon Dec 28 (1:00–4:00 PM). Adult signature required; clear entryway and dining wall.",
+          metadata: { carrier: "Freight White-Glove", trackingNumber: "TRK-CB77310", eventDate: "2026-12-28" },
+          proposedTasks: [],
+          proposedEvents: [],
+          status: "approved"
+        },
+        {
+          id: "em_water",
+          accountRole: "partner_b",
+          senderName: "East Bay Municipal Utility",
+          senderEmail: "ebmud@ebmud.com",
+          subject: "Bi-Monthly Water & Sewer Bill — $142.80 (Autopay Jan 4)",
+          receivedAt: "Dec 22, 2:00 PM",
+          category: "bills",
+          confidence: 95,
+          aiSummary: "Bi-monthly water & sewer statement for $142.80 with autopay scheduled Jan 4.",
+          metadata: { amount: "$142.80", dueDate: "2027-01-04", autopay: true },
+          proposedTasks: [],
+          proposedEvents: [],
+          status: "approved"
+        }
+      ],
+      tasks: [
+        { id: "t1", title: "Clear dining wall & entryway for Crate & Barrel credenza delivery", category: "deliveries", assignee: "partner_b", priority: "high", status: "open", dueDate: "2026-12-27", sourceLabel: "Crate & Barrel (David's Gmail)" },
+        { id: "t2", title: "Pick up sparkling cider & brie platter for Hannah & Marcus's NYE", category: "events", assignee: "partner_a", priority: "medium", status: "open", dueDate: "2026-12-30", sourceLabel: "Hannah Chen (Maya's Gmail)" },
+        { id: "t3", title: "Verify EBMUD water autopay clears ($142.80)", category: "bills", assignee: "either", priority: "low", status: "open", dueDate: "2027-01-04", sourceLabel: "EBMUD (David's Gmail)" },
+        { id: "t4", title: "Confirm parents' dietary notes for New Year's brunch", category: "events", assignee: "partner_a", priority: "low", status: "open", dueDate: "2026-12-30", sourceLabel: "OpenTable (Maya's Gmail)" },
+        { id: "t5", title: "Replace porch motion-sensor floodlight bulb", category: "maintenance", assignee: "partner_b", priority: "medium", status: "open", dueDate: "2026-12-28", sourceLabel: "Added manually" },
+        { id: "t6", title: "File annual HOA architectural approval letter", category: "insurance", assignee: "either", priority: "low", status: "done", dueDate: "2026-12-18", sourceLabel: "Added manually" }
+      ],
+      events: [
+        { id: "ev1", title: "Crate & Barrel Credenza Delivery", date: "2026-12-28", time: "13:00", location: "Home (Dining Room)", attendees: "partner_b", category: "deliveries", desc: "White-glove delivery window 1–4 PM. Adult signature required." },
+        { id: "ev2", title: "NYE Fireside Toast & Appetizers", date: "2026-12-31", time: "19:00", location: "1120 Laurel Terrace", attendees: "either", category: "events", desc: "Hosted by Hannah & Marcus Chen." },
+        { id: "ev3", title: "New Year's Day Brunch (4 guests)", date: "2027-01-01", time: "10:30", location: "Sunnyside Bistro, 280 Oak St", attendees: "either", category: "events", desc: "OpenTable reservation #OT-5291." }
+      ]
+    };
+
+    function esc(str) {
+      return String(str ?? "").replace(/[&<>"']/g, s => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[s]));
+    }
+    function partnerName(role) {
+      if (role === "partner_a") return state.household.partnerAName;
+      if (role === "partner_b") return state.household.partnerBName;
+      return "Either";
+    }
+    function fmtDate(iso) {
+      if (!iso) return "No date";
+      const [y, m, d] = iso.split("-").map(Number);
+      return new Date(y, m - 1, d).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+    }
+    function fmtTime(t) {
+      if (!t) return "";
+      const [h, m] = t.split(":").map(Number);
+      return `${h % 12 === 0 ? 12 : h % 12}:${String(m || 0).padStart(2, "0")} ${h >= 12 ? "PM" : "AM"}`;
+    }
+    function parseDollars(s) {
+      const n = parseFloat(String(s || "").replace(/[^0-9.]/g, ""));
+      return Number.isFinite(n) ? n : 0;
+    }
+    function showToast(msg) {
+      state.toast = msg;
+      render();
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => { state.toast = null; render(); }, 4000);
+    }
+
+    function pillClass(type) {
+      const map = {
+        partner_a: "bg-[var(--primary)]/12 text-[var(--primary)]",
+        partner_b: "bg-[var(--chart-2)]/14 text-[var(--chart-2)]",
+        either: "bg-[var(--secondary)] text-[var(--foreground)]",
+        bills: "bg-[var(--warning)]/15 text-[var(--warning)]",
+        maintenance: "bg-[var(--error)]/14 text-[var(--error)]",
+        deliveries: "bg-[var(--chart-2)]/15 text-[var(--chart-2)]",
+        insurance: "bg-[var(--primary)]/12 text-[var(--primary)]",
+        events: "bg-[var(--success)]/14 text-[var(--success)]",
+        urgent: "bg-[var(--error)]/14 text-[var(--error)]",
+        heads_up: "bg-[var(--warning)]/15 text-[var(--warning)]",
+        tip: "bg-[var(--primary)]/12 text-[var(--primary)]",
+        high: "bg-[var(--error)]/14 text-[var(--error)]",
+        medium: "bg-[var(--warning)]/15 text-[var(--warning)]",
+        low: "bg-[var(--secondary)] text-[var(--muted-foreground)]"
+      };
+      return map[type] || "bg-[var(--secondary)] text-[var(--muted-foreground)]";
+    }
+
+    function computeNudges() {
+      if (!state.automation.proactiveNudges) return [];
+      const list = [];
+      const pge = state.emails.find(e => e.metadata.autopay === false && e.status !== "dismissed");
+      if (pge) {
+        list.push({ id: "n_autopay", severity: "urgent", label: "Needs Attention", title: `Autopay is paused for ${pge.senderName}`, detail: `${pge.metadata.amount} due ${fmtDate(pge.metadata.dueDate)}. Approve to schedule a manual payment reminder.`, action: pge.status === "pending" ? "Review in Triage" : "Open Bills", tab: pge.status === "pending" ? "triage" : "categories" });
+      }
+      const plumber = state.emails.find(e => e.category === "maintenance" && e.status === "pending");
+      if (plumber) {
+        list.push({ id: "n_quote", severity: "heads_up", label: "Heads Up", title: `${plumber.senderName} window awaiting confirmation`, detail: `${plumber.metadata.amount} estimate ready — reply to hold Tue Dec 29 (9:00 AM).`, action: "Confirm & Schedule", tab: "triage" });
+      }
+      const ins = state.emails.find(e => e.category === "insurance" && e.status !== "dismissed");
+      if (ins) {
+        list.push({ id: "n_ins", severity: "heads_up", label: "Deadline", title: `Keep 8% discount on Policy ${ins.metadata.policyNumber}`, detail: `Upload roof receipt before Jan 2 to lock in $154 renewal savings.`, action: "Open Policy", tab: ins.status === "pending" ? "triage" : "categories" });
+      }
+      const pendingN = state.emails.filter(e => e.status === "pending").length;
+      if (pendingN >= 3) {
+        list.push({ id: "n_auto", severity: "tip", label: "Proactive Tip", title: `${pendingN} emails ready for hands-off filing`, detail: `Turn on Auto-Approve in Automations so routine bills & deliveries file automatically.`, action: "Tune Automations", tab: "automations" });
+      }
+      return list.filter(n => !state.dismissedNudges[n.id]).slice(0, 4);
+    }
+
+    function addEmailToState(sample, triggerLabel) {
+      const id = "em_" + Math.random().toString(36).slice(2, 7);
+      const copy = JSON.parse(JSON.stringify(sample));
+      copy.id = id;
+      copy.receivedAt = "Just now";
+      const autoApprove = state.automation.autoApprove && copy.confidence >= 92;
+      copy.status = autoApprove ? "approved" : "pending";
+      state.emails.unshift(copy);
+
+      let addedT = 0, addedE = 0;
+      if (autoApprove) {
+        copy.proposedTasks.forEach(t => {
+          state.tasks.unshift({ id: "t_" + Math.random().toString(36).slice(2, 7), title: t.title, category: t.category, assignee: t.assignee, priority: t.priority, status: "open", dueDate: t.dueDate, sourceLabel: `${copy.senderName} (Auto)` });
+          addedT++;
+        });
+        copy.proposedEvents.forEach(ev => {
+          state.events.push({ id: "ev_" + Math.random().toString(36).slice(2, 7), title: ev.title, date: ev.date, time: ev.time, location: ev.location, attendees: ev.attendees, category: ev.category, desc: copy.aiSummary });
+          addedE++;
+        });
+        state.events.sort((a, b) => a.date.localeCompare(b.date));
+      }
+
+      state.automation.lastRun = "Just now";
+      state.runs.unshift({
+        trigger: triggerLabel,
+        status: "OK",
+        ms: (290 + Math.floor(Math.random() * 260)) + "ms",
+        at: "Just now",
+        summary: `${triggerLabel} processed "${copy.senderName}"${autoApprove ? ` — auto-filed ${addedT} task(s) & ${addedE} event(s)!` : " — queued in AI Triage."}`
+      });
+      return { copy, autoApprove };
+    }
+
+    function simulatePush() {
+      const sample = PUSH_SAMPLES[state.pushIdx % PUSH_SAMPLES.length];
+      state.pushIdx++;
+      const { copy, autoApprove } = addEmailToState(sample, "Gmail Push");
+      showToast(`Push received from ${copy.senderName}${autoApprove ? " — auto-approved to hub!" : " — added to AI Triage!"}`);
+    }
+
+    function runManualSweep() {
+      state.syncing = true;
+      render();
+      setTimeout(() => {
+        state.syncing = false;
+        const sample = PUSH_SAMPLES[state.pushIdx % PUSH_SAMPLES.length];
+        state.pushIdx++;
+        const { copy, autoApprove } = addEmailToState(sample, "Scheduled Sweep");
+        state.tab = autoApprove ? "overview" : "triage";
+        state.triageFilter = "pending";
+        showToast(`Swept both inboxes: imported "${copy.senderName}"${autoApprove ? " (auto-approved)" : ""}.`);
+      }, 450);
+    }
+
+    function approveEmail(id) {
+      const em = state.emails.find(e => e.id === id);
+      if (!em || em.status !== "pending") return;
+      const owner = partnerName(em.accountRole);
+      let addedT = 0, addedE = 0;
+      em.proposedTasks.filter(t => t.selected).forEach(t => {
+        state.tasks.unshift({ id: "t_" + Math.random().toString(36).slice(2, 7), title: t.title, category: t.category, assignee: t.assignee, priority: t.priority, status: "open", dueDate: t.dueDate, sourceLabel: `${em.senderName} (${owner}'s Gmail)` });
+        addedT++;
+      });
+      em.proposedEvents.filter(ev => ev.selected).forEach(ev => {
+        state.events.push({ id: "ev_" + Math.random().toString(36).slice(2, 7), title: ev.title, date: ev.date, time: ev.time, location: ev.location, attendees: ev.attendees, category: ev.category, desc: em.aiSummary });
+        addedE++;
+      });
+      state.events.sort((a, b) => a.date.localeCompare(b.date));
+      em.status = "approved";
+      showToast(`Approved! Added ${addedT} task(s) & ${addedE} event(s) to your shared hub.`);
+    }
+
+    function renderOverview() {
+      const pending = state.emails.filter(e => e.status === "pending");
+      const openTasks = state.tasks.filter(t => t.status === "open");
+      const billEmails = state.emails.filter(e => e.category === "bills" && e.status !== "dismissed");
+      const billSum = billEmails.reduce((s, e) => s + parseDollars(e.metadata.amount), 0);
+      const nudges = computeNudges();
+
+      return `
+        ${nudges.length > 0 ? `
+          <section class="hearth-banner border border-[var(--border)] rounded-2xl p-4 sm:p-5 space-y-3.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl spark-mark flex items-center justify-center shrink-0">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M12 2C12.8 7.5 16.5 11.2 22 12C16.5 12.8 12.8 16.5 12 22C11.2 16.5 7.5 12.8 2 12C7.5 11.2 11.2 7.5 12 2Z" fill="var(--primary)"/></svg>
+                </div>
+                <div>
+                  <h2 class="text-base font-bold leading-tight">Proactive Brief for ${esc(state.household.partnerAName)} &amp; ${esc(state.household.partnerBName)}</h2>
+                  <p class="text-xs text-[var(--muted-foreground)]">${nudges.length} timely heads-ups spotted automatically · ${state.automation.backgroundSync ? `Background sweep every ${state.automation.intervalMinutes}m` : "Background sweep paused"}</p>
+                </div>
+              </div>
+              <button onclick="setTab('automations')" class="text-xs font-semibold px-3.5 py-1.5 rounded-full border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] transition">Manage Automations →</button>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              ${nudges.map(n => `
+                <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 flex items-start justify-between gap-2">
+                  <div class="space-y-1.5 min-w-0">
+                    <span class="inline-block text-xs font-semibold px-2.5 py-0.5 rounded-full ${pillClass(n.severity)}">${esc(n.label)}</span>
+                    <div class="text-sm font-semibold leading-snug">${esc(n.title)}</div>
+                    <div class="text-xs text-[var(--muted-foreground)] leading-relaxed">${esc(n.detail)}</div>
+                    <button onclick="setTab('${n.tab}')" class="mt-1 text-xs font-semibold px-3 py-1 rounded-full bg-[var(--primary)]/12 text-[var(--primary)] hover:bg-[var(--primary)]/20 transition">${esc(n.action)} →</button>
+                  </div>
+                  <button onclick="state.dismissedNudges['${n.id}']=true;render()" class="text-xs px-1.5 py-0.5 rounded-full text-[var(--muted-foreground)] hover:bg-[var(--secondary)]" title="Dismiss">✕</button>
+                </div>
+              `).join("")}
+            </div>
+          </section>
+        ` : ""}
+
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <button onclick="setTab('triage')" class="text-left bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] rounded-2xl p-4 transition">
+            <div class="text-xs font-semibold text-[var(--muted-foreground)]">AI Triage Queue</div>
+            <div class="text-2xl font-bold mt-1.5">${pending.length}</div>
+            <div class="text-xs text-[var(--muted-foreground)] mt-0.5">${pending.length ? "Waiting to review" : "All caught up"}</div>
+          </button>
+          <button onclick="setTab('tasks')" class="text-left bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] rounded-2xl p-4 transition">
+            <div class="text-xs font-semibold text-[var(--muted-foreground)]">Shared Open Tasks</div>
+            <div class="text-2xl font-bold mt-1.5">${openTasks.length}</div>
+            <div class="text-xs text-[var(--muted-foreground)] mt-0.5">${openTasks.filter(t=>t.priority==="high").length} high priority</div>
+          </button>
+          <button onclick="setTab('events')" class="text-left bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] rounded-2xl p-4 transition">
+            <div class="text-xs font-semibold text-[var(--muted-foreground)]">Upcoming Events</div>
+            <div class="text-2xl font-bold mt-1.5">${state.events.length}</div>
+            <div class="text-xs text-[var(--muted-foreground)] mt-0.5">${state.events[0] ? "Next: " + fmtDate(state.events[0].date) : "None scheduled"}</div>
+          </button>
+          <button onclick="setTab('categories')" class="text-left bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] rounded-2xl p-4 transition">
+            <div class="text-xs font-semibold text-[var(--muted-foreground)]">Bills Tracked</div>
+            <div class="text-2xl font-bold font-mono mt-1.5">$${billSum.toFixed(0)}</div>
+            <div class="text-xs text-[var(--muted-foreground)] mt-0.5">Across ${billEmails.length} statements</div>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          <div class="lg:col-span-7 space-y-4">
+            <section class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 space-y-3">
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <h2 class="text-base font-bold">Needs Your Review</h2>
+                  <p class="text-xs text-[var(--muted-foreground)]">AI-triaged emails from both Gmail inboxes</p>
+                </div>
+                <button onclick="setTab('triage')" class="text-xs font-semibold px-3 py-1.5 rounded-full border border-[var(--border)] hover:bg-[var(--secondary)]">Open Queue →</button>
+              </div>
+              ${pending.length === 0 ? `<div class="text-xs text-[var(--muted-foreground)] text-center py-6 border border-dashed border-[var(--border)] rounded-xl">All caught up! Click <strong>Simulate Push</strong> or <strong>Sync Both Inboxes</strong>.</div>` : pending.slice(0,3).map(em => `
+                <div class="border border-[var(--border)] rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                  <div class="space-y-1 min-w-0">
+                    <div class="flex flex-wrap gap-1.5">
+                      <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full ${pillClass(em.category)}">${CATEGORY_META[em.category].short}</span>
+                      <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full ${pillClass(em.accountRole)}">${esc(partnerName(em.accountRole))}'s Gmail</span>
+                      ${em.metadata.amount ? `<span class="text-xs font-mono px-2.5 py-0.5 rounded-full bg-[var(--secondary)]">${esc(em.metadata.amount)}</span>` : ""}
+                    </div>
+                    <div class="text-sm font-semibold">${esc(em.subject)}</div>
+                    <div class="text-xs text-[var(--muted-foreground)]">${esc(em.aiSummary)}</div>
+                  </div>
+                  <button onclick="approveEmail('${em.id}')" class="shrink-0 text-xs font-semibold px-3.5 py-1.5 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">Approve</button>
+                </div>
+              `).join("")}
+            </section>
+
+            <section class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 space-y-3">
+              <div class="flex items-center justify-between gap-2">
+                <h2 class="text-base font-bold">Priority Shared Tasks</h2>
+                <button onclick="setTab('tasks')" class="text-xs font-semibold px-3 py-1.5 rounded-full border border-[var(--border)] hover:bg-[var(--secondary)]">All (${openTasks.length}) →</button>
+              </div>
+              <div class="space-y-2">
+                ${openTasks.slice(0, 4).map(t => `
+                  <div class="border border-[var(--border)] rounded-xl p-3 flex items-start gap-3">
+                    <button onclick="toggleTask('${t.id}')" class="mt-0.5 w-5 h-5 rounded-md border border-[var(--border)] shrink-0 hover:border-[var(--primary)]"></button>
+                    <div class="min-w-0 flex-1">
+                      <div class="text-sm font-semibold">${esc(t.title)}</div>
+                      <div class="flex flex-wrap items-center gap-1.5 mt-1.5">
+                        <button onclick="cycleTaskAssignee('${t.id}')" class="text-xs font-semibold px-2.5 py-0.5 rounded-full ${pillClass(t.assignee)}" title="Click to hand off">${esc(partnerName(t.assignee))}</button>
+                        <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full ${pillClass(t.category)}">${CATEGORY_META[t.category].short}</span>
+                        ${t.dueDate ? `<span class="text-xs font-mono text-[var(--muted-foreground)]">Due ${fmtDate(t.dueDate)}</span>` : ""}
+                      </div>
+                    </div>
+                  </div>
+                `).join("")}
+              </div>
+            </section>
+          </div>
+
+          <div class="lg:col-span-5 space-y-4">
+            <section class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 space-y-3">
+              <div class="flex items-center justify-between">
+                <h2 class="text-base font-bold">Coming Up</h2>
+                <button onclick="setTab('events')" class="text-xs font-semibold px-3 py-1.5 rounded-full border border-[var(--border)] hover:bg-[var(--secondary)]">Calendar →</button>
+              </div>
+              ${state.events.slice(0, 4).map(ev => `
+                <div class="border border-[var(--border)] rounded-xl p-3 flex items-start gap-3">
+                  <div class="w-12 text-center py-1.5 rounded-xl bg-[var(--secondary)] shrink-0">
+                    <div class="text-xs uppercase font-bold text-[var(--primary)]">${new Date(ev.date + "T12:00:00").toLocaleDateString("en-US",{month:"short"})}</div>
+                    <div class="text-base font-bold leading-tight">${ev.date.slice(8,10)}</div>
+                  </div>
+                  <div class="min-w-0">
+                    <div class="text-sm font-semibold">${esc(ev.title)}</div>
+                    <div class="text-xs text-[var(--muted-foreground)] mt-0.5">${ev.time ? fmtTime(ev.time) : ""} ${ev.location ? "· " + esc(ev.location) : ""}</div>
+                    <div class="flex gap-1.5 mt-1.5">
+                      <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full ${pillClass(ev.attendees)}">${ev.attendees==="either"?"Both of us":esc(partnerName(ev.attendees))}</span>
+                    </div>
+                  </div>
+                </div>
+              `).join("")}
+            </section>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderAutomations() {
+      const a = state.automation;
+      const nudgesCount = computeNudges().length;
+      const switchBtn = (key, on) => `
+        <button onclick="toggleAuto('${key}')" role="switch" aria-checked="${on}" class="hearth-switch ${on ? "on bg-[var(--primary)]" : "bg-[var(--border)]"}">
+          <span class="hearth-switch-thumb"></span>
+        </button>
+      `;
+
+      return `
+        <section class="hearth-banner border border-[var(--border)] rounded-2xl p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-lg font-bold">Proactive Background Engine</h2>
+              <p class="text-xs text-[var(--muted-foreground)]">How Hearth monitors both Gmail inboxes automatically without either of you opening the app.</p>
+            </div>
+            <div class="flex gap-2 flex-wrap">
+              <button onclick="simulatePush()" class="text-xs font-semibold px-4 py-2 rounded-full bg-[var(--primary)]/12 text-[var(--primary)] hover:bg-[var(--primary)]/20 transition">Simulate Gmail Push</button>
+              <button onclick="runManualSweep()" class="text-xs font-semibold px-4 py-2 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition">Run Sweep Now</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-1.5">
+              <span class="inline-block text-xs font-mono font-bold px-2.5 py-0.5 rounded-full bg-[var(--primary)]/12 text-[var(--primary)]">LAYER 1 · INGEST</span>
+              <div class="text-sm font-bold">Gmail Push + Cron Sweep</div>
+              <p class="text-xs text-[var(--muted-foreground)]">Pub/Sub webhook catches new mail in seconds. Scheduled cron polls every <strong>${a.intervalMinutes}m</strong> as a safety net.</p>
+            </div>
+            <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-1.5">
+              <span class="inline-block text-xs font-mono font-bold px-2.5 py-0.5 rounded-full bg-[var(--chart-2)]/14 text-[var(--chart-2)]">LAYER 2 · TRIAGE</span>
+              <div class="text-sm font-bold">AI Extract &amp; Auto-File</div>
+              <p class="text-xs text-[var(--muted-foreground)]">Categorizes bills, quotes, deliveries &amp; invites. Auto-approve is currently <strong>${a.autoApprove ? "ON (≥92%)" : "OFF (Review First)"}</strong>.</p>
+            </div>
+            <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-1.5">
+              <span class="inline-block text-xs font-mono font-bold px-2.5 py-0.5 rounded-full bg-[var(--success)]/14 text-[var(--success)]">LAYER 3 · NUDGE</span>
+              <div class="text-sm font-bold">Smart Nudges &amp; Briefs</div>
+              <p class="text-xs text-[var(--muted-foreground)]">Spots paused autopay &amp; quotes automatically. Morning digest runs right after a fresh overnight sweep.</p>
+            </div>
+          </div>
+        </section>
+
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4">
+            <div class="text-xs font-semibold text-[var(--muted-foreground)]">Last Sweep</div>
+            <div class="text-lg font-bold mt-1">${esc(a.lastRun)}</div>
+            <div class="text-xs text-[var(--muted-foreground)]">Next: ${a.backgroundSync ? esc(a.nextRun) : "Paused"}</div>
+          </div>
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4">
+            <div class="text-xs font-semibold text-[var(--muted-foreground)]">Gmail Watch</div>
+            <div class="text-lg font-bold mt-1">Active (Demo)</div>
+            <div class="text-xs text-[var(--muted-foreground)]">Renews ${esc(a.watchExpires)}</div>
+          </div>
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4">
+            <div class="text-xs font-semibold text-[var(--muted-foreground)]">Active Nudges</div>
+            <div class="text-2xl font-bold mt-1">${nudgesCount}</div>
+            <div class="text-xs text-[var(--muted-foreground)]">Updated on every run</div>
+          </div>
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4">
+            <div class="text-xs font-semibold text-[var(--muted-foreground)]">Runs Logged</div>
+            <div class="text-2xl font-bold mt-1">${state.runs.length}</div>
+            <div class="text-xs text-[var(--muted-foreground)]">Push &amp; scheduled</div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          <section class="lg:col-span-6 bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 space-y-3">
+            <h2 class="text-base font-bold">Automation Controls</h2>
+            <div class="flex items-center justify-between gap-3 p-3 rounded-xl border border-[var(--border)] bg-[var(--background)]">
+              <div>
+                <div class="text-sm font-semibold">Scheduled Background Sync</div>
+                <div class="text-xs text-[var(--muted-foreground)]">Poll both Gmail accounts via <code>/api/cron/sync</code></div>
+              </div>
+              ${switchBtn("backgroundSync", a.backgroundSync)}
+            </div>
+            <div class="flex items-center justify-between gap-3 p-3 rounded-xl border border-[var(--border)] bg-[var(--background)]">
+              <div>
+                <div class="text-sm font-semibold">Real-Time Gmail Push (Pub/Sub)</div>
+                <div class="text-xs text-[var(--muted-foreground)]">Receive instant push via <code>/api/webhooks/gmail</code></div>
+              </div>
+              ${switchBtn("gmailPush", a.gmailPush)}
+            </div>
+            <div class="flex items-center justify-between gap-3 p-3 rounded-xl border border-[var(--border)] bg-[var(--background)]">
+              <div>
+                <div class="text-sm font-semibold">Auto-Approve High Confidence</div>
+                <div class="text-xs text-[var(--muted-foreground)]">Skip review queue for ≥92% match bills &amp; deliveries</div>
+              </div>
+              ${switchBtn("autoApprove", a.autoApprove)}
+            </div>
+            <div class="flex items-center justify-between gap-3 p-3 rounded-xl border border-[var(--border)] bg-[var(--background)]">
+              <div>
+                <div class="text-sm font-semibold">Proactive Household Nudges</div>
+                <div class="text-xs text-[var(--muted-foreground)]">Show paused autopay &amp; deadline heads-ups on Overview</div>
+              </div>
+              ${switchBtn("proactiveNudges", a.proactiveNudges)}
+            </div>
+            <div class="flex flex-wrap gap-2 pt-1">
+              <select onchange="state.automation.intervalMinutes=Number(this.value);showToast('Updated sweep interval to '+this.value+'m')" class="text-xs px-3 py-2 rounded-full border border-[var(--border)] bg-[var(--background)]">
+                <option value="5" ${a.intervalMinutes===5?"selected":""}>Every 5 min (Self-hosted / Pro)</option>
+                <option value="15" ${a.intervalMinutes===15?"selected":""}>Every 15 min (Recommended)</option>
+                <option value="30" ${a.intervalMinutes===30?"selected":""}>Every 30 min</option>
+                <option value="60" ${a.intervalMinutes===60?"selected":""}>Every hour</option>
+              </select>
+              <button onclick="state.dismissedNudges={};showToast('Restored all proactive nudges!')" class="text-xs font-semibold px-3.5 py-2 rounded-full border border-[var(--border)] hover:bg-[var(--secondary)]">Restore Dismissed Nudges</button>
+            </div>
+          </section>
+
+          <section class="lg:col-span-6 bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 space-y-3">
+            <h2 class="text-base font-bold">Background Activity Log</h2>
+            <div class="space-y-2.5">
+              ${state.runs.slice(0, 6).map(r => `
+                <div class="border border-[var(--border)] rounded-xl p-3 bg-[var(--background)] space-y-1">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full ${r.trigger.includes("Push") ? pillClass("deliveries") : pillClass("insurance")}">${esc(r.trigger)}</span>
+                    <span class="text-xs font-semibold px-2 py-0.5 rounded-full ${pillClass("events")}">${esc(r.status)}</span>
+                    <span class="text-xs font-mono text-[var(--muted-foreground)]">${esc(r.ms)}</span>
+                    <span class="text-xs text-[var(--muted-foreground)]">· ${esc(r.at)}</span>
+                  </div>
+                  <div class="text-xs leading-relaxed">${esc(r.summary)}</div>
+                </div>
+              `).join("")}
+            </div>
+          </section>
+        </div>
+      `;
+    }
+
+    function renderTriage() {
+      const pN = state.emails.filter(e=>e.status==="pending").length;
+      const aN = state.emails.filter(e=>e.status==="approved").length;
+      const dN = state.emails.filter(e=>e.status==="dismissed").length;
+      const list = state.emails.filter(e => e.status === state.triageFilter && (state.triageInbox==="all" || e.accountRole===state.triageInbox));
+      return `
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="inline-flex bg-[var(--secondary)] rounded-full p-1 gap-1">
+            ${[["pending", `Needs Review (${pN})`],["approved", `Approved (${aN})`],["dismissed", `Dismissed (${dN})`]].map(([k,lbl]) => `
+              <button onclick="state.triageFilter='${k}';render()" class="text-xs font-semibold px-3.5 py-1.5 rounded-full transition ${state.triageFilter===k ? "bg-[var(--card)] text-[var(--primary)] shadow-sm" : "text-[var(--muted-foreground)]"}">${lbl}</button>
+            `).join("")}
+          </div>
+          <div class="inline-flex bg-[var(--secondary)] rounded-full p-1 gap-1">
+            ${[["all","Both"],["partner_a", state.household.partnerAName],["partner_b", state.household.partnerBName]].map(([k,lbl]) => `
+              <button onclick="state.triageInbox='${k}';render()" class="text-xs font-semibold px-3 py-1.5 rounded-full transition ${state.triageInbox===k ? "bg-[var(--card)] text-[var(--foreground)] shadow-sm" : "text-[var(--muted-foreground)]"}">${esc(lbl)}</button>
+            `).join("")}
+          </div>
+        </div>
+        ${list.length===0 ? `<div class="bg-[var(--card)] border border-dashed border-[var(--border)] rounded-2xl p-8 text-center text-sm text-[var(--muted-foreground)]">Queue empty — try <strong>Simulate Push</strong> or <strong>Sync Both Inboxes</strong>.</div>` : list.map(em => `
+          <article class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 space-y-3">
+            <div class="space-y-1">
+              <div class="flex flex-wrap gap-1.5">
+                <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full ${pillClass(em.accountRole)}">${esc(partnerName(em.accountRole))}'s Gmail</span>
+                <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full ${pillClass(em.category)}">${CATEGORY_META[em.category].label}</span>
+                <span class="text-xs px-2.5 py-0.5 rounded-full bg-[var(--secondary)] text-[var(--muted-foreground)]">${em.confidence}% match</span>
+                <span class="text-xs text-[var(--muted-foreground)]">· ${esc(em.receivedAt)}</span>
+              </div>
+              <h3 class="text-base font-bold pt-1">${esc(em.subject)}</h3>
+              <div class="text-xs text-[var(--muted-foreground)]">From <strong>${esc(em.senderName)}</strong> &lt;${esc(em.senderEmail)}&gt;</div>
+            </div>
+            <div class="bg-[var(--background)] border border-[var(--border)] rounded-xl p-3.5 text-xs leading-relaxed"><strong>AI Summary:</strong> ${esc(em.aiSummary)}</div>
+            <div class="flex flex-wrap gap-1.5">
+              ${em.metadata.amount ? `<span class="text-xs font-mono px-3 py-1 rounded-full bg-[var(--secondary)]">Amount: <strong>${esc(em.metadata.amount)}</strong></span>` : ""}
+              ${em.metadata.dueDate ? `<span class="text-xs font-mono px-3 py-1 rounded-full bg-[var(--secondary)]">Due: <strong>${fmtDate(em.metadata.dueDate)}</strong></span>` : ""}
+              ${em.metadata.policyNumber ? `<span class="text-xs font-mono px-3 py-1 rounded-full bg-[var(--secondary)]">Policy: <strong>${esc(em.metadata.policyNumber)}</strong></span>` : ""}
+              ${em.metadata.trackingNumber ? `<span class="text-xs font-mono px-3 py-1 rounded-full bg-[var(--secondary)]">Tracking: <strong>${esc(em.metadata.trackingNumber)}</strong></span>` : ""}
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border)]">
+              <span class="text-xs text-[var(--muted-foreground)]">${em.proposedTasks.length} suggested task(s) · ${em.proposedEvents.length} event(s)</span>
+              <div class="flex gap-2">
+                ${em.status==="pending" ? `
+                  <button onclick="dismissEmail('${em.id}')" class="text-xs font-semibold px-3.5 py-1.5 rounded-full border border-[var(--border)] hover:bg-[var(--secondary)]">Dismiss</button>
+                  <button onclick="approveEmail('${em.id}')" class="text-xs font-semibold px-4 py-1.5 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)]">Approve &amp; Add</button>
+                ` : `<button onclick="restoreEmail('${em.id}')" class="text-xs font-semibold px-3.5 py-1.5 rounded-full border border-[var(--border)]">Move Back to Review</button>`}
+              </div>
+            </div>
+          </article>
+        `).join("")}
+      `;
+    }
+
+    function renderTasks() {
+      const openCount = state.tasks.filter(t=>t.status==="open").length;
+      const doneCount = state.tasks.filter(t=>t.status==="done").length;
+      const list = state.tasks.filter(t => (state.showDone || t.status==="open") && (state.taskAssignee==="all" || t.assignee===state.taskAssignee));
+      return `
+        <form onsubmit="handleAddTask(event)" class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 flex flex-wrap gap-2 items-center">
+          <input id="nt-title" required placeholder="Add a shared household task..." class="flex-1 min-w-[200px] text-sm px-3.5 py-2 rounded-full border border-[var(--border)] bg-[var(--background)]" />
+          <select id="nt-who" class="text-xs px-3 py-2 rounded-full border border-[var(--border)] bg-[var(--background)]">
+            <option value="either">Either of us</option>
+            <option value="partner_a">${esc(state.household.partnerAName)}</option>
+            <option value="partner_b">${esc(state.household.partnerBName)}</option>
+          </select>
+          <select id="nt-cat" class="text-xs px-3 py-2 rounded-full border border-[var(--border)] bg-[var(--background)]">
+            ${Object.entries(CATEGORY_META).map(([k,v])=>`<option value="${k}">${v.short}</option>`).join("")}
+          </select>
+          <button type="submit" class="text-xs font-semibold px-4 py-2 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)]">+ Add Task</button>
+        </form>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="inline-flex bg-[var(--secondary)] rounded-full p-1 gap-1">
+            ${[["all", `Everyone (${openCount})`],["partner_a", state.household.partnerAName],["partner_b", state.household.partnerBName],["either","Either"]].map(([k,lbl]) => `
+              <button onclick="state.taskAssignee='${k}';render()" class="text-xs font-semibold px-3 py-1.5 rounded-full ${state.taskAssignee===k ? "bg-[var(--card)] text-[var(--primary)] shadow-sm" : "text-[var(--muted-foreground)]"}">${esc(lbl)}</button>
+            `).join("")}
+          </div>
+          <label class="text-xs text-[var(--muted-foreground)] flex items-center gap-1.5 cursor-pointer">
+            <input type="checkbox" ${state.showDone?"checked":""} onchange="state.showDone=this.checked;render()" /> Show done (${doneCount})
+          </label>
+        </div>
+        <section class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-2.5">
+          ${list.map(t => `
+            <div class="border border-[var(--border)] rounded-xl p-3 flex items-start gap-3 ${t.status==="done"?"opacity-60":""}">
+              <button onclick="toggleTask('${t.id}')" class="mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center shrink-0 ${t.status==="done"?"bg-[var(--success)] border-[var(--success)] text-[var(--primary-foreground)]":"border-[var(--border)]"}">${t.status==="done"?"✓":""}</button>
+              <div class="min-w-0 flex-1">
+                <div class="text-sm font-semibold ${t.status==="done"?"line-through":""}">${esc(t.title)}</div>
+                <div class="flex flex-wrap items-center gap-1.5 mt-1.5">
+                  <button onclick="cycleTaskAssignee('${t.id}')" class="text-xs font-semibold px-2.5 py-0.5 rounded-full ${pillClass(t.assignee)}" title="Click to hand off">${esc(partnerName(t.assignee))}</button>
+                  <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full ${pillClass(t.category)}">${CATEGORY_META[t.category].short}</span>
+                  ${t.dueDate ? `<span class="text-xs font-mono text-[var(--muted-foreground)]">Due ${fmtDate(t.dueDate)}</span>` : ""}
+                  <span class="text-xs text-[var(--muted-foreground)]">· ${esc(t.sourceLabel)}</span>
+                </div>
+              </div>
+              <button onclick="deleteTask('${t.id}')" class="text-xs px-2.5 py-1 rounded-full text-[var(--error)] hover:bg-[var(--error)]/10">Remove</button>
+            </div>
+          `).join("")}
+        </section>
+      `;
+    }
+
+    function renderEvents() {
+      const first = new Date(state.calYear, state.calMonth, 1);
+      const start = new Date(state.calYear, state.calMonth, 1 - first.getDay());
+      const cells = [];
+      for (let i = 0; i < 42; i++) {
+        const d = new Date(start);
+        d.setDate(start.getDate() + i);
+        cells.push({ iso: `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`, day: d.getDate(), inMonth: d.getMonth()===state.calMonth });
+      }
+      const dayEvents = state.events.filter(e=>e.date===state.selectedDate);
+      return `
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          <section class="lg:col-span-7 bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 space-y-3">
+            <div class="flex items-center justify-between">
+              <h2 class="text-base font-bold">${first.toLocaleDateString("en-US",{month:"long",year:"numeric"})}</h2>
+              <div class="flex gap-1.5">
+                <button onclick="shiftMonth(-1)" class="text-xs px-3 py-1 rounded-full border border-[var(--border)]">←</button>
+                <button onclick="state.calYear=2026;state.calMonth=11;render()" class="text-xs px-3 py-1 rounded-full border border-[var(--border)]">Today</button>
+                <button onclick="shiftMonth(1)" class="text-xs px-3 py-1 rounded-full border border-[var(--border)]">→</button>
+              </div>
+            </div>
+            <div class="grid grid-cols-7 gap-1 text-center">
+              ${["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map(d=>`<div class="text-xs font-semibold text-[var(--muted-foreground)] py-1">${d}</div>`).join("")}
+              ${cells.map(c => {
+                const evs = state.events.filter(e=>e.date===c.iso);
+                const sel = c.iso === state.selectedDate;
+                return `<button onclick="state.selectedDate='${c.iso}';render()" class="min-h-[60px] p-1.5 rounded-xl border text-left flex flex-col gap-1 transition ${sel?"border-[var(--primary)] bg-[var(--primary)]/10":"border-[var(--border)] bg-[var(--background)]"} ${!c.inMonth?"opacity-40":""}">
+                  <span class="text-xs font-semibold ${c.iso==="2026-12-25"?"text-[var(--primary)]":""}">${c.day}</span>
+                  ${evs.slice(0,1).map(ev=>`<span class="text-xs leading-tight px-1.5 rounded truncate block ${pillClass(ev.category)}">${esc(ev.title)}</span>`).join("")}
+                </button>`;
+              }).join("")}
+            </div>
+          </section>
+          <section class="lg:col-span-5 bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 space-y-3">
+            <h2 class="text-base font-bold">${fmtDate(state.selectedDate)}</h2>
+            ${dayEvents.length===0 ? `<div class="text-xs text-[var(--muted-foreground)] py-4">No events scheduled on this date.</div>` : dayEvents.map(ev=>`<div class="border border-[var(--border)] rounded-xl p-3 space-y-1"><div class="text-sm font-semibold">${esc(ev.title)}</div><div class="text-xs text-[var(--muted-foreground)]">${ev.time?fmtTime(ev.time):""} ${ev.location?"· "+esc(ev.location):""}</div></div>`).join("")}
+            <div class="pt-3 border-t border-[var(--border)] space-y-2">
+              <div class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Upcoming Timeline</div>
+              ${state.events.map(ev=>`<div class="border border-[var(--border)] rounded-xl p-3"><div class="text-xs font-mono text-[var(--muted-foreground)]">${fmtDate(ev.date)} ${ev.time?"· "+fmtTime(ev.time):""}</div><div class="text-sm font-semibold">${esc(ev.title)}</div></div>`).join("")}
+            </div>
+          </section>
+        </div>
+      `;
+    }
+
+    function renderCategories() {
+      const cat = state.activeHouseCat;
+      const catEmails = state.emails.filter(e=>e.category===cat && e.status!=="dismissed");
+      return `
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          ${["bills","maintenance","deliveries","insurance"].map(k => {
+            const ems = state.emails.filter(e=>e.category===k && e.status!=="dismissed");
+            const val = k==="bills" ? "$"+ems.reduce((s,e)=>s+parseDollars(e.metadata.amount),0).toFixed(0) : ems.length;
+            return `<button onclick="state.activeHouseCat='${k}';render()" class="text-left bg-[var(--card)] border rounded-2xl p-4 transition ${cat===k?"border-[var(--primary)] bg-[var(--primary)]/5":"border-[var(--border)]"}">
+              <div class="text-xs font-semibold text-[var(--muted-foreground)]">${CATEGORY_META[k].label}</div>
+              <div class="text-2xl font-bold font-mono mt-1">${val}</div>
+              <div class="text-xs text-[var(--muted-foreground)]">${ems.length} emails</div>
+            </button>`;
+          }).join("")}
+        </div>
+        <section class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 space-y-3">
+          <h2 class="text-base font-bold">${CATEGORY_META[cat].label}</h2>
+          ${catEmails.map(em=>`<div class="border border-[var(--border)] rounded-xl p-3.5 space-y-1"><div class="flex flex-wrap gap-1.5"><span class="text-xs font-semibold px-2.5 py-0.5 rounded-full ${pillClass(em.accountRole)}">${esc(partnerName(em.accountRole))}'s Gmail</span>${em.metadata.amount?`<span class="text-xs font-mono px-2.5 py-0.5 rounded-full bg-[var(--secondary)]">${esc(em.metadata.amount)}</span>`:""}</div><div class="text-sm font-semibold">${esc(em.subject)}</div><div class="text-xs text-[var(--muted-foreground)]">${esc(em.aiSummary)}</div></div>`).join("")}
+        </section>
+      `;
+    }
+
+    window.setTab = (t) => { state.tab = t; render(); };
+    window.approveEmail = approveEmail;
+    window.dismissEmail = (id) => { const e = state.emails.find(x=>x.id===id); if (e) { e.status="dismissed"; showToast("Dismissed from triage queue."); } };
+    window.restoreEmail = (id) => { const e = state.emails.find(x=>x.id===id); if (e) { e.status="pending"; showToast("Moved back to Needs Review."); } };
+    window.toggleAuto = (key) => { state.automation[key] = !state.automation[key]; showToast("Automation preference updated."); };
+    window.simulatePush = simulatePush;
+    window.runManualSweep = runManualSweep;
+    window.toggleTask = (id) => { const t = state.tasks.find(x=>x.id===id); if (t) { t.status = t.status==="done"?"open":"done"; render(); } };
+    window.cycleTaskAssignee = (id) => { const t = state.tasks.find(x=>x.id===id); if (t) { t.assignee = t.assignee==="partner_a"?"partner_b":t.assignee==="partner_b"?"either":"partner_a"; render(); } };
+    window.deleteTask = (id) => { state.tasks = state.tasks.filter(x=>x.id!==id); showToast("Task removed."); };
+    window.handleAddTask = (e) => {
+      e.preventDefault();
+      const title = document.getElementById("nt-title").value.trim();
+      if (!title) return;
+      state.tasks.unshift({ id: "t_"+Math.random().toString(36).slice(2,6), title, assignee: document.getElementById("nt-who").value, category: document.getElementById("nt-cat").value, priority: "medium", status: "open", dueDate: null, sourceLabel: "Added manually" });
+      showToast("Added shared task!");
+    };
+    window.shiftMonth = (d) => { const n = new Date(state.calYear, state.calMonth+d, 1); state.calYear=n.getFullYear(); state.calMonth=n.getMonth(); render(); };
+
+    function render() {
+      const pendingN = state.emails.filter(e=>e.status==="pending").length;
+      const openTasksN = state.tasks.filter(t=>t.status==="open").length;
+      const tabs = [
+        ["overview", "Overview", null],
+        ["triage", "AI Triage", pendingN],
+        ["tasks", "Shared Tasks", openTasksN],
+        ["events", "Calendar", state.events.length],
+        ["categories", "House Binder", null],
+        ["automations", "Automations", null]
+      ];
+      const viewMap = { overview: renderOverview, triage: renderTriage, tasks: renderTasks, events: renderEvents, categories: renderCategories, automations: renderAutomations };
+
+      document.getElementById("app").innerHTML = `
+        <header class="bg-[var(--card)] border border-[var(--border)] rounded-2xl px-4 py-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl spark-mark flex items-center justify-center shrink-0">
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="none"><path d="M12 2C12.8 7.5 16.5 11.2 22 12C16.5 12.8 12.8 16.5 12 22C11.2 16.5 7.5 12.8 2 12C7.5 11.2 11.2 7.5 12 2Z" fill="var(--primary)"/></svg>
+            </div>
+            <div>
+              <h1 class="text-lg font-bold leading-tight tracking-tight">Hearth · ${esc(state.household.name)}</h1>
+              <p class="text-xs text-[var(--muted-foreground)]">${esc(state.household.partnerAName)} &amp; ${esc(state.household.partnerBName)} · ${state.automation.backgroundSync ? `Auto-sync every ${state.automation.intervalMinutes}m` : "Manual sync"}</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <button onclick="simulatePush()" class="text-xs font-semibold px-3.5 py-2 rounded-full border border-[var(--border)] hover:bg-[var(--secondary)] transition">Simulate Push</button>
+            <button onclick="runManualSweep()" class="text-xs font-semibold px-4 py-2 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition flex items-center gap-1.5">
+              <span class="${state.syncing ? "spin inline-block" : "hidden"}">↻</span>
+              ${state.syncing ? "Sweeping..." : "Sync Both Inboxes"}
+            </button>
+          </div>
+        </header>
+
+        <nav class="flex gap-1.5 overflow-x-auto pb-1 whitespace-nowrap">
+          ${tabs.map(([id, label, badge]) => `
+            <button onclick="setTab('${id}')" class="text-xs font-semibold px-4 py-2 rounded-full transition flex items-center gap-1.5 ${state.tab===id ? "bg-[var(--primary)]/14 text-[var(--primary)]" : "bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"}">
+              <span>${label}</span>
+              ${badge !== null && badge > 0 ? `<span class="px-1.5 rounded-full text-xs ${state.tab===id ? "bg-[var(--primary)] text-[var(--primary-foreground)]" : "bg-[var(--secondary)]"}">${badge}</span>` : ""}
+            </button>
+          `).join("")}
+        </nav>
+
+        <main class="space-y-4">${viewMap[state.tab]()}</main>
+
+        ${state.toast ? `<div class="fixed bottom-4 right-4 bg-[var(--foreground)] text-[var(--background)] text-xs font-semibold px-4 py-2.5 rounded-full shadow-lg z-50 max-w-sm">${esc(state.toast)}</div>` : ""}
+      `;
+    }
+
+    render();
+  </script>
+</body>
+</html>

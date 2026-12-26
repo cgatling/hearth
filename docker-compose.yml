@@ -1,0 +1,13 @@
+services:
+  hearth:
+    build: .
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env.local
+    volumes:
+      - hearth_data:/app/data
+    restart: unless-stopped
+
+volumes:
+  hearth_data:
