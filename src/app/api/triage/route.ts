@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ensureDbInitialized, getDb, loadWorkspace } from "@/lib/db";
+import { withAuth } from "@/lib/session";
 import { triageEmail } from "@/lib/triage";
 
 const manualEmailSchema = z.object({
@@ -12,7 +13,7 @@ const manualEmailSchema = z.object({
   body: z.string().min(4).max(8000),
 });
 
-export async function POST(request: Request) {
+export const POST = withAuth(async (request: Request) => {
   try {
     await ensureDbInitialized();
     const parsed = manualEmailSchema.safeParse(await request.json());
@@ -92,4 +93,4 @@ export async function POST(request: Request) {
       { status: 500 }
     );
   }
-}
+});

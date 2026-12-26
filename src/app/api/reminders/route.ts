@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ensureDbInitialized, getDb, loadWorkspace } from "@/lib/db";
 import { buildDigestContent } from "@/lib/digest";
+import { withAuth } from "@/lib/session";
 
 const updateRemindersSchema = z.object({
   cadence: z.enum(["daily", "weekly", "off"]).optional(),
@@ -16,16 +17,16 @@ const updateRemindersSchema = z.object({
   sendToPartnerB: z.boolean().optional(),
 });
 
-export async function GET() {
+export const GET = withAuth(async () => {
   const workspace = await loadWorkspace();
   return NextResponse.json({
     reminders: workspace.reminders,
     preview: buildDigestContent(workspace),
     logs: workspace.digestLogs,
   });
-}
+});
 
-export async function PATCH(request: Request) {
+export const PATCH = withAuth(async (request: Request) => {
   try {
     await ensureDbInitialized();
     const parsed = updateRemindersSchema.safeParse(await request.json());
@@ -87,4 +88,4 @@ export async function PATCH(request: Request) {
       { status: 500 }
     );
   }
-}
+});

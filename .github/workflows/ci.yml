@@ -22,6 +22,9 @@ jobs:
       - name: Install dependencies
         run: yarn install --frozen-lockfile
 
+      - name: Check API auth
+        run: yarn check:auth
+
       - name: Lint
         run: yarn lint
 

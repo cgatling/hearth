@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ensureDbInitialized, getDb, loadWorkspace } from "@/lib/db";
+import { withAuth } from "@/lib/session";
 
 const updateTaskSchema = z.object({
   title: z.string().min(1).max(200).optional(),
@@ -15,11 +16,12 @@ const updateTaskSchema = z.object({
   amount: z.string().nullable().optional(),
 });
 
-export async function PATCH(
-  request: Request,
-  context: { params: Promise<{ id: string }> }
-) {
-  try {
+export const PATCH = withAuth(
+  async (
+    request: Request,
+    context: { params: Promise<{ id: string }> }
+  ) => {
+    try {
     await ensureDbInitialized();
     const { id } = await context.params;
     const parsed = updateTaskSchema.safeParse(await request.json());
@@ -66,13 +68,14 @@ export async function PATCH(
     console.error("PATCH /api/tasks/[id] failed:", err);
     return NextResponse.json({ error: "Failed to update task" }, { status: 500 });
   }
-}
+});
 
-export async function DELETE(
-  _request: Request,
-  context: { params: Promise<{ id: string }> }
-) {
-  try {
+export const DELETE = withAuth(
+  async (
+    _request: Request,
+    context: { params: Promise<{ id: string }> }
+  ) => {
+    try {
     await ensureDbInitialized();
     const { id } = await context.params;
     const db = getDb();
@@ -83,4 +86,4 @@ export async function DELETE(
     console.error("DELETE /api/tasks/[id] failed:", err);
     return NextResponse.json({ error: "Failed to delete task" }, { status: 500 });
   }
-}
+});

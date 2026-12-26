@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ensureDbInitialized, getDb, loadWorkspace } from "@/lib/db";
+import { withAuth } from "@/lib/session";
 
 const createEventSchema = z.object({
   title: z.string().min(1).max(200),
@@ -19,12 +20,12 @@ const createEventSchema = z.object({
     .default("confirmed"),
 });
 
-export async function GET() {
+export const GET = withAuth(async () => {
   const workspace = await loadWorkspace();
   return NextResponse.json({ events: workspace.events });
-}
+});
 
-export async function POST(request: Request) {
+export const POST = withAuth(async (request: Request) => {
   try {
     await ensureDbInitialized();
     const parsed = createEventSchema.safeParse(await request.json());
@@ -66,4 +67,4 @@ export async function POST(request: Request) {
     console.error("POST /api/events failed:", err);
     return NextResponse.json({ error: "Failed to create event" }, { status: 500 });
   }
-}
+});

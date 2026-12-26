@@ -6,6 +6,7 @@ import {
   CheckSquare,
   FolderKanban,
   LayoutDashboard,
+  LogOut,
   RefreshCw,
   Settings,
   Sparkles,
@@ -56,12 +57,14 @@ interface HearthAppProps {
   initialWorkspace: WorkspacePayload;
   initialTab?: string;
   initialNotice?: string | null;
+  signedInEmail?: string | null;
 }
 
 export function HearthApp({
   initialWorkspace,
   initialTab,
   initialNotice = null,
+  signedInEmail = null,
 }: HearthAppProps) {
   const resolvedInitialTab: TabId =
     initialTab && initialTab in TAB_TITLES ? (initialTab as TabId) : "overview";
@@ -565,6 +568,22 @@ export function HearthApp({
               ? `Auto-Sync · Every ${workspace.automation.syncIntervalMinutes}m`
               : "Auto-Sync Paused"}
           </button>
+          {signedInEmail && (
+            <form
+              action="/api/auth/logout"
+              method="POST"
+              style={{ marginTop: 6 }}
+            >
+              <button
+                type="submit"
+                className="btn btn-sm"
+                style={{ width: "100%", justifyContent: "center" }}
+                title={`Signed in as ${signedInEmail}`}
+              >
+                <LogOut size={13} /> Sign out
+              </button>
+            </form>
+          )}
         </div>
       </aside>
 

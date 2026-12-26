@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ensureDbInitialized, getDb, loadWorkspace } from "@/lib/db";
+import { withAuth } from "@/lib/session";
 
 const createTaskSchema = z.object({
   title: z.string().min(1).max(200),
@@ -15,12 +16,12 @@ const createTaskSchema = z.object({
   amount: z.string().nullable().optional().default(null),
 });
 
-export async function GET() {
+export const GET = withAuth(async () => {
   const workspace = await loadWorkspace();
   return NextResponse.json({ tasks: workspace.tasks });
-}
+});
 
-export async function POST(request: Request) {
+export const POST = withAuth(async (request: Request) => {
   try {
     await ensureDbInitialized();
     const parsed = createTaskSchema.safeParse(await request.json());
@@ -60,4 +61,4 @@ export async function POST(request: Request) {
     console.error("POST /api/tasks failed:", err);
     return NextResponse.json({ error: "Failed to create task" }, { status: 500 });
   }
-}
+});

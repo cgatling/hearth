@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
+import { withAuth } from "@/lib/session";
 import { runBackgroundSync } from "@/lib/sync-engine";
 
-export async function POST() {
+export const POST = withAuth(async () => {
   try {
     const result = await runBackgroundSync("manual", { bypassToggle: true });
     return NextResponse.json(result);
@@ -12,4 +13,4 @@ export async function POST() {
       { status: 500 }
     );
   }
-}
+});

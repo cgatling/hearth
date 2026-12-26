@@ -1,0 +1,13 @@
+{
+  "publicPaths": [
+    "/login",
+    "/api/auth/login",
+    "/api/auth/login/callback",
+    "/api/auth/logout"
+  ],
+  "secretAuthPaths": [
+    "/api/cron/sync",
+    "/api/cron/digest",
+    "/api/webhooks/gmail"
+  ]
+}

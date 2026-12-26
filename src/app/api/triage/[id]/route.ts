@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ensureDbInitialized, getDb, loadWorkspace } from "@/lib/db";
+import { withAuth } from "@/lib/session";
 
 const proposedTaskSchema = z.object({
   id: z.string(),
@@ -34,11 +35,12 @@ const patchSchema = z.object({
   proposedEvents: z.array(proposedEventSchema).optional(),
 });
 
-export async function PATCH(
-  request: Request,
-  context: { params: Promise<{ id: string }> }
-) {
-  try {
+export const PATCH = withAuth(
+  async (
+    request: Request,
+    context: { params: Promise<{ id: string }> }
+  ) => {
+    try {
     await ensureDbInitialized();
     const { id } = await context.params;
     const parsed = patchSchema.safeParse(await request.json());
@@ -148,4 +150,4 @@ export async function PATCH(
       { status: 500 }
     );
   }
-}
+});
