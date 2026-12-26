@@ -97,6 +97,8 @@ export function SettingsView({
       );
       return;
     }
+    // Full-page navigation is required so /api/auth/google can set the HttpOnly CSRF cookie and 302-redirect to Google OAuth.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     window.location.assign(
       `${window.location.origin}/api/auth/google?role=${role}`
     );

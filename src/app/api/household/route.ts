@@ -71,11 +71,11 @@ export async function PATCH(request: Request) {
           ],
         },
         {
-          sql: `UPDATE connected_accounts SET display_name = ?, email = ? WHERE role = 'partner_a' AND status = 'demo'`,
+          sql: `UPDATE connected_accounts SET display_name = ?, email = ? WHERE role = 'partner_a' AND status IN ('demo', 'disconnected')`,
           args: [next.partnerAName, next.partnerAEmail],
         },
         {
-          sql: `UPDATE connected_accounts SET display_name = ?, email = ? WHERE role = 'partner_b' AND status = 'demo'`,
+          sql: `UPDATE connected_accounts SET display_name = ?, email = ? WHERE role = 'partner_b' AND status IN ('demo', 'disconnected')`,
           args: [next.partnerBName, next.partnerBEmail],
         },
       ],
