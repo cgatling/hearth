@@ -1,9 +1,10 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { buildGoogleAuthUrl, isGoogleOAuthConfigured } from "@/lib/gmail";
+import { withAuth } from "@/lib/session";
 import type { PartnerRole } from "@/lib/types";
 
-export async function GET(request: Request) {
+export const GET = withAuth(async (request: Request) => {
   const url = new URL(request.url);
   const roleParam = url.searchParams.get("role");
   const role: PartnerRole =
@@ -32,4 +33,4 @@ export async function GET(request: Request) {
     path: "/",
   });
   return response;
-}
+});

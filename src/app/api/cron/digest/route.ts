@@ -1,10 +1,17 @@
 import { NextResponse } from "next/server";
 import { loadWorkspace } from "@/lib/db";
 import { sendHouseholdDigest } from "@/lib/digest";
+import { isProductionDeployment } from "@/lib/session";
 import { runBackgroundSync } from "@/lib/sync-engine";
 
 export async function GET(request: Request) {
   const cronSecret = process.env.CRON_SECRET;
+  if (isProductionDeployment() && !cronSecret) {
+    return NextResponse.json(
+      { error: "CRON_SECRET is required in production" },
+      { status: 503 }
+    );
+  }
   if (cronSecret) {
     const auth = request.headers.get("authorization");
     if (auth !== `Bearer ${cronSecret}`) {

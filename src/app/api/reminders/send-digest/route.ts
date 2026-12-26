@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { loadWorkspace } from "@/lib/db";
 import { sendHouseholdDigest } from "@/lib/digest";
+import { withAuth } from "@/lib/session";
 
-export async function POST() {
+export const POST = withAuth(async () => {
   try {
     const { log, preview } = await sendHouseholdDigest();
     const workspace = await loadWorkspace();
@@ -22,4 +23,4 @@ export async function POST() {
       { status: 500 }
     );
   }
-}
+});

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ensureDbInitialized, getDb, loadWorkspace } from "@/lib/db";
+import { withAuth } from "@/lib/session";
 
 const updateHouseholdSchema = z.object({
   name: z.string().min(1).max(80).optional(),
@@ -12,7 +13,7 @@ const updateHouseholdSchema = z.object({
   autoApproveThreshold: z.number().min(50).max(100).optional(),
 });
 
-export async function GET() {
+export const GET = withAuth(async () => {
   try {
     const workspace = await loadWorkspace();
     return NextResponse.json(workspace);
@@ -23,9 +24,9 @@ export async function GET() {
       { status: 500 }
     );
   }
-}
+});
 
-export async function PATCH(request: Request) {
+export const PATCH = withAuth(async (request: Request) => {
   try {
     await ensureDbInitialized();
     const body = await request.json();
@@ -91,4 +92,4 @@ export async function PATCH(request: Request) {
       { status: 500 }
     );
   }
-}
+});

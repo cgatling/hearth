@@ -3,9 +3,10 @@ import { NextResponse } from "next/server";
 import { encryptSecret } from "@/lib/crypto";
 import { ensureDbInitialized, getDb } from "@/lib/db";
 import { exchangeCodeForTokens, fetchGoogleProfile } from "@/lib/gmail";
+import { withAuth } from "@/lib/session";
 import type { PartnerRole } from "@/lib/types";
 
-export async function GET(request: Request) {
+export const GET = withAuth(async (request: Request) => {
   const url = new URL(request.url);
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
@@ -78,4 +79,4 @@ export async function GET(request: Request) {
       `${url.origin}/?tab=settings&oauth_error=token_exchange_failed`
     );
   }
-}
+});

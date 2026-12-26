@@ -1,10 +1,17 @@
 import { NextResponse } from "next/server";
+import { isProductionDeployment } from "@/lib/session";
 import { runBackgroundSync } from "@/lib/sync-engine";
 
 // Google Cloud Pub/Sub push webhook receiver for Gmail users.watch()
 export async function POST(request: Request) {
   try {
     const webhookToken = process.env.GMAIL_WEBHOOK_TOKEN;
+    if (isProductionDeployment() && !webhookToken) {
+      return NextResponse.json(
+        { error: "GMAIL_WEBHOOK_TOKEN is required in production" },
+        { status: 503 }
+      );
+    }
     if (webhookToken) {
       const url = new URL(request.url);
       if (url.searchParams.get("token") !== webhookToken) {

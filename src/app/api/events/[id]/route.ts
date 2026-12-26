@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ensureDbInitialized, getDb, loadWorkspace } from "@/lib/db";
+import { withAuth } from "@/lib/session";
 
 const updateEventSchema = z.object({
   title: z.string().min(1).max(200).optional(),
@@ -16,11 +17,12 @@ const updateEventSchema = z.object({
   rsvpStatus: z.enum(["confirmed", "needs_rsvp", "tentative"]).optional(),
 });
 
-export async function PATCH(
-  request: Request,
-  context: { params: Promise<{ id: string }> }
-) {
-  try {
+export const PATCH = withAuth(
+  async (
+    request: Request,
+    context: { params: Promise<{ id: string }> }
+  ) => {
+    try {
     await ensureDbInitialized();
     const { id } = await context.params;
     const parsed = updateEventSchema.safeParse(await request.json());
@@ -61,13 +63,14 @@ export async function PATCH(
     console.error("PATCH /api/events/[id] failed:", err);
     return NextResponse.json({ error: "Failed to update event" }, { status: 500 });
   }
-}
+});
 
-export async function DELETE(
-  _request: Request,
-  context: { params: Promise<{ id: string }> }
-) {
-  try {
+export const DELETE = withAuth(
+  async (
+    _request: Request,
+    context: { params: Promise<{ id: string }> }
+  ) => {
+    try {
     await ensureDbInitialized();
     const { id } = await context.params;
     const db = getDb();
@@ -78,4 +81,4 @@ export async function DELETE(
     console.error("DELETE /api/events/[id] failed:", err);
     return NextResponse.json({ error: "Failed to delete event" }, { status: 500 });
   }
-}
+});

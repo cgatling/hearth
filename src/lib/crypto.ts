@@ -1,12 +1,24 @@
 import crypto from "node:crypto";
+import { isProductionDeployment } from "./session";
 
 const ALGORITHM = "aes-256-gcm";
 
 function getKey(): Buffer {
-  const raw =
-    process.env.TOKEN_ENCRYPTION_KEY ||
-    "hearth-local-dev-key-change-in-production-32b";
-  return crypto.createHash("sha256").update(raw).digest();
+  if (process.env.TOKEN_ENCRYPTION_KEY) {
+    return crypto
+      .createHash("sha256")
+      .update(process.env.TOKEN_ENCRYPTION_KEY)
+      .digest();
+  }
+  if (isProductionDeployment()) {
+    throw new Error(
+      "TOKEN_ENCRYPTION_KEY is required in production to encrypt OAuth tokens."
+    );
+  }
+  return crypto
+    .createHash("sha256")
+    .update("hearth-local-dev-key-change-in-production-32b")
+    .digest();
 }
 
 export function encryptSecret(plaintext: string): string {

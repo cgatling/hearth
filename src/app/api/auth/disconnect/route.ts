@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ensureDbInitialized, getDb, loadWorkspace } from "@/lib/db";
+import { withAuth } from "@/lib/session";
 
 const bodySchema = z.object({
   role: z.enum(["partner_a", "partner_b"]),
@@ -8,7 +9,7 @@ const bodySchema = z.object({
   syncLabelFilter: z.string().max(60).optional(),
 });
 
-export async function POST(request: Request) {
+export const POST = withAuth(async (request: Request) => {
   try {
     await ensureDbInitialized();
     const parsed = bodySchema.safeParse(await request.json());
@@ -48,4 +49,4 @@ export async function POST(request: Request) {
       { status: 500 }
     );
   }
-}
+});

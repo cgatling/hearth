@@ -23,7 +23,8 @@ This repo is actively developed by two partners—one is **not** a software engi
 ### Git & Safety Guardrails
 - **Always work on a new branch** before making code changes (never commit or push directly to `main`). When done, offer to push the branch and open a Pull Request for review.
 - **Never read, print, modify, or commit `.env.local` or `./data/`** (these contain secrets, OAuth tokens, and live household data). Use `.env.example` as the reference for env vars.
-- **Ask before changing security-sensitive code:** OAuth scopes/flows (`src/lib/gmail.ts`, `src/app/api/auth/*`), token encryption (`src/lib/crypto.ts`), cron/webhook auth, or destructive database migrations.
+- **Ask before changing security-sensitive code:** OAuth scopes/flows (`src/lib/gmail.ts`, `src/app/api/auth/*`), token encryption (`src/lib/crypto.ts`), auth opt-outs (`src/lib/auth-routes.json`), cron/webhook auth, or destructive database migrations.
+- **API route auth is default-deny:** Wrap every new Route Handler export in `withAuth(...)` from `@/lib/session` (enforced by `src/proxy.ts` and `yarn check:auth`). Only add routes to `src/lib/auth-routes.json` when intentionally opting out.
 - **Keep database changes additive:** Use `CREATE TABLE IF NOT EXISTS` (and safe migrations) in `src/lib/db.ts` so neither partner's local `./data/hearth.db` breaks when pulling updates.
 
 ### Project Map & Conventions
@@ -37,6 +38,6 @@ This repo is actively developed by two partners—one is **not** a software engi
 - **Fonts & OAuth navigation:** Fonts use `next/font/google` in `src/app/layout.tsx` (CSS variables wired into `src/app/globals.css`). Full-page `window.location.assign()` in `SettingsView.tsx` is intentional for `/api/auth/google` (cookie + 302 redirect).
 
 ### Before Finishing Any Change
-1. Run `yarn lint` and `yarn build` and fix any errors introduced.
+1. Run `yarn check:auth`, `yarn lint`, and `yarn build` and fix any errors introduced.
 2. Summarize what changed in plain English, including how to test it in the browser.
 3. Remind the user to open a PR rather than merging directly to `main`.
