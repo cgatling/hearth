@@ -10,24 +10,21 @@
 - [ ] Run a live inbox sync and verify AI triage creates accurate tasks & events
 
 ## 2. Code Fixes & Improvements
-- [ ] Run `yarn lint` and `yarn build` after changes (verify `src/app/api/household/route.ts` edit)
+- [x] Run `yarn check:auth`, `yarn lint`, and `yarn build` after changes (verify `src/app/api/household/route.ts` edit)
 - [ ] Log/surface Gemini API errors in `src/lib/triage.ts` instead of silently falling back to `smart-rules`
 - [ ] Update `src/lib/sync-engine.ts` so `last_synced_at` isn't updated for unused `demo` accounts
 - [ ] Verify whether `GEMINI_MODEL` (`gemini-2.5-flash` default) works with the new API key
 - [ ] Commit local changes (`.gitignore` already excludes `.env.local` and DB files — double-check before committing)
 
 ## 3. Security & Privacy (Before Public Hosting)
-- [ ] Add an auth gate restricting the UI and `/api/*` routes to the two partner emails (or put behind Tailscale / Cloudflare Access)
+- [x] Add an auth gate restricting the UI and `/api/*` routes to the two partner emails (Google Sign-In + `ALLOWED_EMAILS` + `withAuth` + `src/proxy.ts`)
 - [ ] Resolve the 7-day OAuth refresh token expiry in Testing mode (Google Workspace Internal app, or publish/verify the OAuth app)
 - [ ] Set up encrypted backups for `./data/hearth.db` (or Turso encryption at rest if using cloud DB)
 
 ## 4. Deployment & Automation
-- [ ] Pick hosting option:
-  - **A.** Self-hosted Docker + Tailscale (highest privacy)
-  - **B.** Vercel + Turso (`libsql://`) (easiest cloud setup)
-  - **C.** Single private VPS / PaaS (Fly.io, Railway, Render)
-- [ ] Add production OAuth redirect URI (`https://<your-domain>/api/auth/google/callback`) in Google Cloud Console
-- [ ] Configure background sweeps (`ENABLE_BACKGROUND_WORKER="true"`, Vercel Cron, or external cron calling `/api/cron/sync` with `Bearer $CRON_SECRET`)
+- [x] Deploy to Vercel + Turso (`libsql://`, US East `iad1`)
+- [x] Add production OAuth redirect URIs (`https://hearth-eta-umber.vercel.app/api/auth/login/callback` and `/api/auth/google/callback`) in Google Cloud Console
+- [x] Configure daily Vercel Cron in `vercel.json` (`/api/cron/sync` at `0 14 * * *`, `/api/cron/digest` at `0 15 * * *` — Hobby tier compatible)
 - [ ] Configure Resend (`RESEND_API_KEY`, `DIGEST_FROM_EMAIL`) for daily/weekly email digests
 
 ## 5. Planned Features
