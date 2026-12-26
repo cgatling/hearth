@@ -15,3 +15,28 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+## Hearth Collaboration & Safety Rules
+
+This repo is actively developed by two partners—one is **not** a software engineer and primarily uses Antigravity to make changes. Keep explanations clear, practical, and free of unnecessary jargon.
+
+### Git & Safety Guardrails
+- **Always work on a new branch** before making code changes (never commit or push directly to `main`). When done, offer to push the branch and open a Pull Request for review.
+- **Never read, print, modify, or commit `.env.local` or `./data/`** (these contain secrets, OAuth tokens, and live household data). Use `.env.example` as the reference for env vars.
+- **Ask before changing security-sensitive code:** OAuth scopes/flows (`src/lib/gmail.ts`, `src/app/api/auth/*`), token encryption (`src/lib/crypto.ts`), cron/webhook auth, or destructive database migrations.
+- **Keep database changes additive:** Use `CREATE TABLE IF NOT EXISTS` (and safe migrations) in `src/lib/db.ts` so neither partner's local `./data/hearth.db` breaks when pulling updates.
+
+### Project Map & Conventions
+- **Roadmap:** See `TODO.md` for planned features and current priorities.
+- **Zero-secret local development:** Leaving API keys blank in `.env.local` runs **Demo Mode** automatically with a local SQLite database (`./data/hearth.db`) and the built-in `smart-rules` triage fallback.
+- **Stack:** Next.js 16.5.1 (App Router) · React 19 · TypeScript · Vanilla CSS (`src/app/globals.css`) · libSQL/SQLite (`@libsql/client`) · Zod · Lucide Icons · Node 26 · Yarn 1 (`yarn.lock` — do not use `npm install` or commit `package-lock.json`).
+- **Key directories:**
+  - `src/app/api/*` — Route Handlers (REST API, OAuth, cron, webhooks)
+  - `src/components/*` — Feature views (`OverviewView`, `TriageView`, `TasksView`, `EventsView`, `CategoriesView`, `AutomationsView`, `SettingsView`, shell in `HearthApp.tsx`)
+  - `src/lib/*` — Database (`db.ts`), Gmail OAuth/API (`gmail.ts`), crypto (`crypto.ts`), AI triage (`triage.ts`), sync runner (`sync-engine.ts`), nudges (`nudges.ts`), digest (`digest.ts`)
+- **Fonts & OAuth navigation:** Fonts use `next/font/google` in `src/app/layout.tsx` (CSS variables wired into `src/app/globals.css`). Full-page `window.location.assign()` in `SettingsView.tsx` is intentional for `/api/auth/google` (cookie + 302 redirect).
+
+### Before Finishing Any Change
+1. Run `yarn lint` and `yarn build` and fix any errors introduced.
+2. Summarize what changed in plain English, including how to test it in the browser.
+3. Remind the user to open a PR rather than merging directly to `main`.

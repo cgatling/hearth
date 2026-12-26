@@ -10,7 +10,7 @@
 - [ ] Run a live inbox sync and verify AI triage creates accurate tasks & events
 
 ## 2. Code Fixes & Improvements
-- [ ] Run `npm run lint` and `npm run build` after changes (verify `src/app/api/household/route.ts` edit)
+- [ ] Run `yarn lint` and `yarn build` after changes (verify `src/app/api/household/route.ts` edit)
 - [ ] Log/surface Gemini API errors in `src/lib/triage.ts` instead of silently falling back to `smart-rules`
 - [ ] Update `src/lib/sync-engine.ts` so `last_synced_at` isn't updated for unused `demo` accounts
 - [ ] Verify whether `GEMINI_MODEL` (`gemini-2.5-flash` default) works with the new API key

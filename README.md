@@ -15,9 +15,9 @@ A full-stack Next.js web application that lets **both spouses connect their Gmai
 ## Quick Start (Local)
 
 ```bash
-npm install
+yarn install
 cp .env.example .env.local
-npm run dev
+yarn dev
 ```
 
 Open `http://localhost:3000` — Hearth starts with a local SQLite database (`./data/hearth.db`) pre-loaded with realistic Demo Mode household data.
@@ -49,3 +49,43 @@ Hearth supports three ways to stay proactive without either spouse opening the a
 3. **Self-Hosted Worker (`src/instrumentation.ts`)**: For Docker or home-server deployments, set `ENABLE_BACKGROUND_WORKER="true"` in `.env.local` to run the background sweep loop directly inside Next.js.
 
 In addition, `/api/cron/digest` automatically runs a fresh inbox sweep right before sending the morning or weekly email brief.
+
+## Collaborating with Antigravity (Partner Quick-Start)
+
+You don't need real API keys or live Gmail credentials to work on features—**Demo Mode** runs completely locally with its own SQLite database.
+
+### Easiest Way to Get Started (Mac or Remote)
+1. Install Antigravity and sign in to GitHub.
+2. Download or clone this repo (`https://github.com/cgatling/hearth.git`) and open the folder in Antigravity.
+   - **Working remotely?** Open the repo in a Dev Container / GitHub Codespace — [`.devcontainer/devcontainer.json`](.devcontainer/devcontainer.json) pre-installs Node 26, Yarn 1.22, dependencies, and `.env.local` automatically and forwards port `3000`.
+3. In Antigravity chat, say:
+   > **"Set up Hearth for me"**
+
+This triggers the workspace [`hearth-setup`](.agents/skills/hearth-setup/SKILL.md) skill, which checks Node 26 & Yarn 1.22, sets up `.env.local` in Demo Mode, installs dependencies, starts the app, and tells you where to open it.
+
+<details>
+<summary>Manual Setup (if you prefer running commands yourself)</summary>
+
+1. Install [Git](https://git-scm.com/), [Node.js](https://nodejs.org/) **26** (matching `.nvmrc` / `package.json`), and **Yarn 1.22** (`npm install -g yarn@1.22.22`).
+2. Clone and enter the repo:
+   ```bash
+   git clone https://github.com/cgatling/hearth.git
+   cd hearth
+   ```
+   *(If you use `nvm` or `fnm`, run `nvm use` to switch to Node 26 automatically.)*
+3. Run the setup helper and start the dev server:
+   ```bash
+   bash .agents/skills/hearth-setup/scripts/setup.sh
+   yarn dev
+   ```
+   Open `http://localhost:3000`.
+
+</details>
+
+### Safe Workflow & Starter Prompts
+`AGENTS.md` automatically guides Antigravity to work on a new branch, protect secrets/database files, and run checks before finishing. Try prompts like:
+- *"Pull the latest `main`, create a new branch, and let's work on the Home Projects list from `TODO.md`."*
+- *"Start the local dev server so I can check how this looks in the browser."*
+- *"Explain what we changed in plain English, run lint and build, push our branch, and help me open a PR."*
+
+Review and merge PRs into `main` on GitHub so live household data is never affected by experiments.

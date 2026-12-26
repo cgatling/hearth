@@ -22,9 +22,9 @@ When scoping Hearth, these were the original product and architecture choices of
 ```bash
 unzip hearth-handoff-bundle.zip
 cd hearth
-npm install
+yarn install
 cp .env.example .env.local
-npm run dev
+yarn dev
 ```
 
 Open `http://localhost:3000`. No Google credentials or API keys are needed to explore Demo Mode—Hearth automatically initializes a local SQLite database at `./data/hearth.db` with realistic sample emails, tasks, events, automation logs, and nudges.
@@ -37,7 +37,7 @@ You can also open **`hearth_preview.html`** directly in any browser for an insta
 
 **Stack:** Next.js 16 (App Router, Turbopack) · React 19 · TypeScript · Vanilla CSS (Google AI / Material 3 light aesthetic) · libSQL/SQLite (`@libsql/client`) · Zod · Lucide Icons
 
-**Verification Status:** `npm run lint` passes (`0 errors`, 2 minor warnings), `npm run build` compiles all 17 routes cleanly, and SSR + API smoke tests pass for household state, sync, manual AI triage, task CRUD, digest generation, cron sync, Pub/Sub webhook ingestion, and nudge dismissal/reset.
+**Verification Status:** `yarn lint` passes (`0 errors`, 2 minor warnings), `yarn build` compiles all 17 routes cleanly, and SSR + API smoke tests pass for household state, sync, manual AI triage, task CRUD, digest generation, cron sync, Pub/Sub webhook ingestion, and nudge dismissal/reset.
 
 ### Core Modules
 | Feature | Key Files | What It Does |

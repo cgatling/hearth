@@ -1,0 +1,12 @@
+{
+  "name": "Hearth (Node 26 + Yarn)",
+  "image": "node:26-bookworm",
+  "forwardPorts": [3000],
+  "portsAttributes": {
+    "3000": {
+      "label": "Hearth App",
+      "onAutoForward": "openPreview"
+    }
+  },
+  "postCreateCommand": "npm install -g yarn@1.22.22 && bash .agents/skills/hearth-setup/scripts/setup.sh"
+}
